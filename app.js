@@ -39,8 +39,41 @@ $('monthly-email').onclick=()=>{if(canMail()){if(!filtered().length){say('אין
 function loadSettings(){for(const k of ['first_name','last_name','email_cc','reminder_gap','reminder_count'])$(k).value=settings[k];$('email-address').value=settings.email;$('reminder_start').value=M.fmt(settings.reminder_start);for(const k of ['reminder_enabled','reminder_full'])$(k).checked=settings[k];[...$('days').querySelectorAll('input')].forEach((e,i)=>e.checked=!!(settings.reminder_days&(1<<i)))}
 for(let i=0;i<7;i++){let l=el('label'),c=document.createElement('input');c.type='checkbox';l.append(c,document.createTextNode(['א','ב','ג','ד','ה','ו','ש'][i]));$('days').append(l)}
 $('settings-form').onsubmit=e=>{e.preventDefault();try{let s={...settings};for(let k of ['first_name','last_name','email_cc'])s[k]=$(k).value.trim();s.email=$('email-address').value.trim();for(let k of ['reminder_enabled','reminder_full'])s[k]=$(k).checked;s.reminder_setup=true;s.reminder_start=M.parseTime($('reminder_start').value);s.reminder_gap=Number($('reminder_gap').value);s.reminder_count=Number($('reminder_count').value);s.reminder_days=[...$('days').querySelectorAll('input')].reduce((n,c,i)=>n+(c.checked?1<<i:0),0);s=M.validateSettings(s);if(persist(records,s)){identityLabel();say('ההגדרות נשמרו.')}}catch(e){say(e.message,true)}};
-async function shareFile(blob,name,title){const file=new File([blob],name,{type:blob.type});if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],title});return}catch(e){if(e.name==='AbortError')return}}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
-$('export').onclick=()=>{try{shareFile(new Blob([M.encode(records,settings)],{type:'application/json'}),'work-hours-backup.json','גיבוי יומן שעות')}catch(e){say(e.message,true)}};
+function downloadFile(blob,name){
+ const url=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+async function shareFile(blob,name,title,downloadOnly=false){
+ if(!downloadOnly){
+  try{
+   const file=new File([blob],name,{type:blob.type});
+   if(navigator.share && navigator.canShare?.({files:[file]})){
+    await navigator.share({files:[file],title});
+    return 'shared';
+   }
+  }catch(e){if(e.name==='AbortError')return 'cancelled'}
+ }
+ downloadFile(blob,name);
+ return 'download';
+}
+async function backup(downloadOnly){
+ const status=$('backup-status');
+ if(blocked){status.textContent='לא ניתן לגבות כעת. רעננו ובדקו שהדיווחים מופיעים.';return}
+ if(!records.length&&!stored){status.textContent='עדיין אין דיווחים או הגדרות שנשמרו לגיבוי.';return}
+ $('export').disabled=$('download-backup').disabled=true;
+ try{
+  const blob=new Blob([M.encode(records,settings)],{type:'application/json'});
+  const name='work-hours-'+M.localDate()+'-'+new Date().toTimeString().slice(0,8).replaceAll(':','')+'.json';
+  const result=await shareFile(blob,name,'גיבוי יומן שעות',downloadOnly);
+  status.textContent=result==='cancelled'?'השיתוף בוטל. אפשר לנסות שוב או להוריד את הקובץ.':
+   result==='shared'?'בדקו שהקובץ נשמר ביעד שבחרתם או שהמייל הגיע אליכם.':
+   (downloadOnly?'':'שיתוף ישיר לא זמין כרגע. ')+'בדקו את תיקיית ההורדות. אפשר לצרף את הקובץ למייל לעצמכם או להעלות אותו לדרייב.';
+ }catch{status.textContent='לא ניתן ליצור גיבוי כעת. בדקו את האחסון ונסו שוב.'}
+ finally{$('export').disabled=$('download-backup').disabled=false}
+}
+$('export').onclick=()=>backup(false);
+$('download-backup').onclick=()=>backup(true);
 $('restore').onclick=()=>$('import-file').click();
 function restoreSnapshot(raw){let x=M.decode(raw),m=M.merge(records,x.records);if(!confirm('גיבוי מכיל '+x.records.length+' רשומות: '+m.added+' חדשות, '+m.duplicates+' זהות, '+m.conflicts+' התנגשויות. רשומות קיימות לא יידרסו. לשחזר?'))return false;const s=x.settings&&confirm('לשחזר גם את השם, המיילים והגדרות התזכורות?')?x.settings:settings;if(!persist(m.records,s))return false;identityLabel();loadSettings();historyView();say('שוחזרו '+m.added+' רשומות; '+m.conflicts+' התנגשויות נשמרו ללא דריסה.');return true}
 $('import-file').onchange=async()=>{const f=$('import-file').files[0];$('import-file').value='';if(!f)return;try{if(f.size>2*1024*1024)throw Error('קובץ גדול מדי');restoreSnapshot(await f.text())}catch(e){say('השחזור לא בוצע: '+e.message,true)}};

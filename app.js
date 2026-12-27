@@ -84,7 +84,7 @@ function closeOffer(){
  if(offer.open)offer.close();
 }
 function clearBackup(){
- closeOffer();prepared=null;retryShare.hidden=true;backupStatus.textContent='';
+ closeOffer();prepared=null;shareButton.disabled=false;retryShare.hidden=true;backupStatus.textContent='';
 }
 async function readMail(text){
  if(!text.includes('WH2-START'))return decodeMail(text);
@@ -111,41 +111,60 @@ function canShareFile(file){
 function makeBackupFile(raw){
  const now=new Date();
  const stem='work-hours-'+M.localDate(now)+'-'+now.toTimeString().slice(0,8).replaceAll(':','');
- const json=new File([raw],stem+'.json',{type:'application/json'});
- if(canShareFile(json))return json;
+ // Android Chrome can report JSON support in canShare() and still block share().
+ // A plain text file carries exactly the same JSON and imports through the same decoder.
  const txt=new File([raw],stem+'.txt',{type:'text/plain'});
- return canShareFile(txt)?txt:json;
+ if(canShareFile(txt))return txt;
+ return new File([raw],stem+'.json',{type:'application/json'});
+}
+const shareButton=$('export'),dismiss=$('skip-mail');
+function sharePrompt(title,info,action,exit){
+ $('share-heading').textContent=title;
+ $('share-info').textContent=info;
+ shareButton.hidden=!action;
+ shareButton.textContent=action;
+ dismiss.textContent=exit;
 }
 function declineShare(){
  clearBackup();
- backupStatus.textContent='הקובץ לא שותף. בדקו את תיקיית ההורדות.';
+ backupStatus.textContent='הקובץ לא שותף מהיומן. בדקו את תיקיית ההורדות.';
 }
-function unavailable(){
- backupStatus.textContent='הטלפון לא מאפשר שיתוף ישיר מהיומן. אפשר לבחור ״שיתוף״ מהודעת ההורדה או מתיקיית ההורדות.';
- retryShare.hidden=true;prepared=null;
+function shareProblem(title,info,retry){
+ sharePrompt(title,info,retry?'נסו שוב':'','סגור');
+ if(!offer.open){
+  backupStatus.textContent=title+' '+info;
+  retryShare.hidden=!retry;
+ }
 }
+const manualShare='פתחו את ״הורדות״, בחרו את הקובץ ולחצו על ״שיתוף״.';
 async function shareBackup(){
  const file=prepared;
- if(!file||blocked)return;
- const shareButton=$('export');
- if(shareButton.disabled)return;
- closeOffer();retryShare.hidden=true;
- if(!canShareFile(file)){unavailable();return}
+ if(!file||blocked||shareButton.disabled)return;
+ retryShare.hidden=true;
+ if(!canShareFile(file)){shareProblem('השיתוף לא זמין בדפדפן הזה',manualShare,false);return}
  shareButton.disabled=true;
+ sharePrompt('פותחים את תפריט השיתוף…','בחרו אפליקציה ונמען בתפריט של הטלפון.','','סגור');
+ const slow=setTimeout(()=>{
+  if(prepared===file)shareProblem('תפריט השיתוף לא נפתח?',manualShare,false);
+ },8000);
  try{
-  // Keep the device share call inside the user's tap. No file-system read or network round-trip.
+  // Call Web Share in the tap handler, before any asynchronous work.
   await navigator.share({files:[file]});
   if(prepared===file){
+   clearBackup();
    backupStatus.textContent='בדקו באפליקציה שבחרתם שהשיתוף הושלם.';
-   prepared=null;
   }
  }catch(error){
   if(prepared!==file)return;
-  if(error.name==='AbortError'){
-   backupStatus.textContent='השיתוף בוטל.';retryShare.hidden=false;
-  }else if(error.name==='NotAllowedError'||error.name==='TypeError'){unavailable()}
-  else{backupStatus.textContent='השיתוף לא הושלם.';retryShare.hidden=false}
- }finally{shareButton.disabled=false}
+  if(error?.name==='AbortError'){
+   shareProblem('השיתוף בוטל','אפשר לנסות שוב עם אותו קובץ.',true);
+  }else{
+   shareProblem('לא הצלחנו לפתוח את השיתוף',manualShare,true);
+  }
+ }finally{
+  clearTimeout(slow);
+  if(prepared===file)shareButton.disabled=false;
+ }
 }
 $('download-backup').onclick=()=>{
  clearBackup();
@@ -157,13 +176,14 @@ $('download-backup').onclick=()=>{
   prepared=file;
   $('backup-name').textContent=file.name;
  }catch{backupStatus.textContent='לא הצלחנו להכין את קובץ הגיבוי.';return}
+ sharePrompt('לשתף את קובץ הגיבוי?','בחרו באיזו אפליקציה לשלוח ולמי.','כן','לא');
  if(typeof offer.showModal==='function')offer.showModal();
  else if(confirm('לשתף את קובץ הגיבוי?'))shareBackup();
  else declineShare();
 };
 offer.oncancel=event=>{event.preventDefault();declineShare()};
-$('skip-mail').onclick=declineShare;
-$('export').onclick=shareBackup;
+dismiss.onclick=declineShare;
+shareButton.onclick=shareBackup;
 retryShare.onclick=shareBackup;
 function getBackup(){
  if(blocked||localStorage.getItem(KEY)!==stored)throw Error('רעננו את היומן ובדקו את הנתונים לפני גיבוי.');

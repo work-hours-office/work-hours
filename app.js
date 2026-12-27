@@ -60,7 +60,7 @@ async function shareFile(blob,name,title,downloadOnly=false){
 const backupAddress=$('backup-address'),rememberBackup=$('remember-backup'),addressKey='work-hours/backup-address';
 try{backupAddress.value=localStorage.getItem(addressKey)||'';rememberBackup.checked=!!backupAddress.value}catch{}
 function clearBackup(){
- $('backup-help').hidden=true;$('backup-copy').value='';$('backup-status').textContent='';
+ $('backup-help').hidden=true;$('address-status').textContent='';$('backup-status').textContent='';
 }
 function forgetAddress(){try{localStorage.removeItem(addressKey)}catch{}}
 backupAddress.oninput=()=>{clearBackup();forgetAddress()};
@@ -70,12 +70,6 @@ function getBackup(){
  if(!records.length&&!stored)throw Error('שמרו תחילה דיווח או הגדרות.');
  return M.encode(records,settings);
 }
-function backupText(raw){
- const bytes=new TextEncoder().encode(raw);
- let binary='';
- for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
- return 'WH-START\n'+btoa(binary).match(/.{1,72}/g).join('\n')+'\nWH-END';
-}
 function decodeMail(text){
  if(text.length>4000000||text.split('WH-START').length!==2)throw Error();
  const match=text.match(/WH-START([\s\S]*?)WH-END/);
@@ -84,38 +78,15 @@ function decodeMail(text){
  if(binary.length>2097152)throw Error();
  return new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(binary,c=>c.charCodeAt(0)));
 }
-function validRecipient(){
- const address=backupAddress.value.trim();
- if(!address||!backupAddress.validity.valid||!M.validEmail(address)||/[?&#%,;]/.test(address)){
-  $('backup-status').textContent='הזינו כתובת מייל אחת תקינה לגיבוי.';backupAddress.focus();return '';
+$('copy-address').onclick=async()=>{
+ const status=$('address-status'),address=backupAddress.value.trim();
+ if(!address||!backupAddress.validity.valid||!M.validEmail(address)){
+  status.textContent='הזינו כתובת אחת תקינה.';backupAddress.focus();return
  }
- return address;
-}
-function draftLink(address){
- return 'mailto:'+encodeURIComponent(address).replace('%40','@')+'?subject='+encodeURIComponent('גיבוי יומן שעות '+M.localDate());
-}
-function openBackupMail(address){location.href=draftLink(address)}
-$('open-draft').onclick=()=>{const address=validRecipient();if(address)openBackupMail(address)};
-$('select-backup').onclick=()=>{const field=$('backup-copy');field.focus();field.select();field.setSelectionRange(0,field.value.length)};
-$('export').onclick=async()=>{
- clearBackup();
- const address=validRecipient();if(!address)return;
- const status=$('backup-status');
- let text;
- try{text=backupText(getBackup())}catch(e){status.textContent=e.message;return}
  if(rememberBackup.checked){try{localStorage.setItem(addressKey,address)}catch{rememberBackup.checked=false}}
  else forgetAddress();
- $('backup-copy').value=text;$('backup-help').hidden=false;$('copy-help').open=false;
- $('export').disabled=true;
- try{
-  await navigator.clipboard.writeText(text);
- }catch{
-  status.textContent='העתקה אוטומטית לא זמינה. בחרו את כל הטקסט, העתיקו אותו ופתחו מייל כדי להדביק ולשלוח לעצמכם.';
-  $('copy-help').open=true;return;
- }finally{$('export').disabled=false}
- if(backupAddress.value.trim()!==address||$('backup-help').hidden)return;
- status.textContent='הגיבוי הועתק. הדביקו בגוף המייל ושלחו. אם לא נפתחה טיוטה, פתחו את המייל ידנית והדביקו בהודעה לעצמכם.';
- openBackupMail(address);
+ try{await navigator.clipboard.writeText(address);status.textContent='הכתובת הועתקה. הדביקו אותה בשדה הנמען במייל.'}
+ catch{backupAddress.focus();backupAddress.select();status.textContent='בחרו העתקה ידנית של הכתובת.'}
 };
 $('read-backup').onclick=()=>{
  const status=$('paste-status');
@@ -126,20 +97,33 @@ $('read-backup').onclick=()=>{
  }catch{status.textContent='הגיבוי לא תקין. העתיקו גיבוי אחד בשלמותו כולל שורות ההתחלה והסיום.'}
 };
 async function backup(downloadOnly){
- const status=$('file-status');
+ clearBackup();
+ const status=$('backup-status'),help=$('backup-help');
+ let raw;
+ try{raw=getBackup()}catch(e){status.textContent=e.message;return}
+ const name='work-hours-'+M.localDate()+'-'+new Date().toTimeString().slice(0,8).replaceAll(':','');
+ if(downloadOnly){
+  try{downloadFile(new Blob([raw],{type:'application/json'}),name+'.json');status.textContent='בדקו בתיקיית ההורדות את הקובץ '+name+'.json וצרפו אותו למייל.'}
+  catch{status.textContent='לא ניתן להוריד את הקובץ. נסו דפדפן אחר לאחר שמירת גיבוי במכשיר זה.'}
+  return;
+ }
+ $('export').disabled=true;
  try{
-  const blob=new Blob([getBackup()],{type:'application/json'});
-  const name='work-hours-'+M.localDate()+'-'+new Date().toTimeString().slice(0,8).replaceAll(':','')+'.json';
-  if(downloadOnly){downloadFile(blob,name);status.textContent='בדקו את תיקיית ההורדות.';return}
-  const file=new File([blob],name,{type:blob.type});
-  if(!navigator.share||!navigator.canShare?.({files:[file]})){
-   status.textContent='שיתוף קבצים לא זמין כאן. אפשר לבחור גיבוי למייל למעלה או ללחוץ על ״הורד קובץ גיבוי״.';return
+  if(!navigator.share||!navigator.canShare)throw Error();
+  let file;
+  for(const [ext,type] of [['json','application/json'],['txt','text/plain']]){
+   const candidate=new File([raw],name+'.'+ext,{type});
+   try{if(navigator.canShare({files:[candidate]})){file=candidate;break}}catch{}
   }
-  await navigator.share({files:[file],title:'גיבוי יומן שעות'});
-  status.textContent='בדקו שהקובץ נשמר ביעד שבחרתם.';
- }catch(e){status.textContent=e.name==='AbortError'?'השיתוף בוטל.':e.name==='Error'?e.message:'לא ניתן לשתף. אפשר להוריד את הקובץ ידנית.'}
+  if(!file)throw Error();
+  await navigator.share({files:[file]});
+  status.textContent='ודאו שהקובץ '+file.name+' צורף להודעה והגיע אליכם. אם חסר קובץ, הורידו וצרפו אותו ידנית.';
+ }catch(e){
+  status.textContent=e.name==='AbortError'?'השיתוף בוטל או שאין יעד זמין.':'שיתוף קבצים לא זמין כרגע. אפשר לצרף את הקובץ ידנית.';
+  help.hidden=false;
+ }finally{$('export').disabled=false}
 }
-$('share-backup').onclick=()=>backup(false);
+$('export').onclick=()=>backup(false);
 $('download-backup').onclick=()=>backup(true);
 $('restore').onclick=()=>$('import-file').click();
 function restoreSnapshot(raw){let x=M.decode(raw),m=M.merge(records,x.records);if(!confirm('גיבוי מכיל '+x.records.length+' רשומות: '+m.added+' חדשות, '+m.duplicates+' זהות, '+m.conflicts+' התנגשויות. רשומות קיימות לא יידרסו. לשחזר?'))return false;const s=x.settings&&confirm('לשחזר גם את השם, המיילים והגדרות התזכורות?')?x.settings:settings;if(!persist(m.records,s))return false;identityLabel();loadSettings();historyView();say('שוחזרו '+m.added+' רשומות; '+m.conflicts+' התנגשויות נשמרו ללא דריסה.');return true}

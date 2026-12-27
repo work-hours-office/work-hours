@@ -1,4 +1,4 @@
-<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#126b77"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="description" content="יומן שעות עבודה אישי — דיווחים, רשומות וגיבוי"><title>יומן שעות</title><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="icon" href="./icon-192.png"><link rel="stylesheet" href="./style.css"></head>
+<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#126b77"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="description" content="יומן שעות עבודה אישי — דיווחים, רשומות וגיבוי"><title>יומן שעות</title><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="icon" href="./icon-192.png"><link rel="stylesheet" href="./style.css"><style>#backup-offer::backdrop{background:#092b37a8}#backup-offer button:focus-visible{outline:3px solid #448798;outline-offset:2px}</style></head>
 <body><header><div class="brand"><img src="./icon-192.png" alt=""><div><h1>יומן שעות</h1><small>דיווח שעות עבודה אישי</small></div></div><span class="pill" id="local-status">נשמר במכשיר</span></header>
 <nav aria-label="תפריט"><button data-tab="entry" aria-selected="true">דיווח</button><button data-tab="history" aria-selected="false">רשומות</button><button data-tab="settings" aria-selected="false">הגדרות וגיבוי</button></nav>
 <main><div id="message" role="status" aria-live="polite"></div>
@@ -16,28 +16,24 @@
 <section id="settings" class="view" hidden><article class="card"><h2>פרטי העובד</h2><p class="muted">יש להגדיר פעם אחת. אין צורך בחשבון באתר.</p><form id="settings-form"><div class="grid"><label>שם פרטי<input id="first_name" maxlength="40" autocomplete="given-name"></label><label>שם משפחה<input id="last_name" maxlength="40" autocomplete="family-name"></label></div><label>דוא״ל לדיווחים<input id="email-address" type="email" autocomplete="email"></label><label>עותק למייל נוסף<input id="email_cc" type="email"></label>
 <h3>תזכורות</h3><label class="check"><input id="reminder_enabled" type="checkbox"> תזכורות למילוי דוח</label><label>שעה<input id="reminder_start" type="time"></label><div class="grid"><label>מרווח בדקות<input id="reminder_gap" type="number" min="10" max="120"></label><label>חזרות אחרי הראשונה<input id="reminder_count" type="number" min="0" max="6"></label></div><div class="days" id="days"></div><label class="check"><input id="reminder_full" type="checkbox"> תזכורת במסך מלא בגרסת אנדרואיד</label><p class="muted">באייפון התראות רק כשהיומן פתוח, או באמצעות ייצוא אירועי תזכורת ליומן המכשיר.</p><button>שמור הגדרות</button></form><button id="calendar" class="secondary">ייצא תזכורות ליומן (.ics)</button></article>
 <article class="card"><h2>גיבוי ושחזור</h2>
-<label>המייל שלי לגיבוי <input id="backup-address" type="email" dir="ltr" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="name@example.com"></label>
-<label class="check"><input type="checkbox" id="remember-backup" checked> זכור כתובת במכשיר זה</label>
-<p id="address-status" role="status" class="muted">אפשר להזין כתובת פרטית. היא נפרדת מכתובת הדיווח לעבודה.</p>
-<button id="download-backup">שמור גיבוי במכשיר</button>
-<p id="backup-status" role="status" style="overflow-wrap:anywhere"></p>
-<div id="backup-offer" hidden>
-<h3>לשלוח גם למייל שלי?</h3>
-<div id="mail-choice">
-<p>הדיווחים וההגדרות יופיעו כטקסט מקודד בגוף המייל, ללא הצפנה. בדקו שהנמען נכון ושהגיבוי מסתיים ב־WH2-END לפני השליחה.</p>
-<button id="open-mail" style="overflow-wrap:anywhere" disabled>הכן מייל</button>
-</div>
-<p id="draft-status" role="status"></p>
-<button id="export" class="secondary">שתף את הקובץ דרך הטלפון</button>
-<p id="share-status" role="status"></p>
-<button id="skip-mail" class="secondary">לא עכשיו</button>
-</div>
+<button id="download-backup">שמור גיבוי</button>
+<p id="backup-status" role="status" class="muted" style="overflow-wrap:anywhere"></p>
+<button id="retry-share" class="secondary" hidden>נסה לשתף שוב</button>
+<dialog id="backup-offer" aria-labelledby="share-heading" aria-describedby="share-info" style="border:0;border-radius:20px;padding:22px;width:min(90vw,390px);margin:auto;color:#15343e;box-shadow:0 12px 54px #09292e45;text-align:center">
+<h2 id="share-heading" style="font-size:21px;margin:0 0 8px">לשתף את קובץ הגיבוי?</h2>
+<p id="share-info">בחרו באיזו אפליקציה לשלוח ולמי.</p>
+<p id="backup-name" dir="ltr" class="muted" style="overflow-wrap:anywhere;font-size:14px"></p>
+<div class="actions"><button id="export" style="font-size:17px;min-height:48px">כן</button><button id="skip-mail" class="secondary" style="font-size:17px;min-height:48px" autofocus>לא</button></div>
+</dialog>
 <button id="restore" class="secondary">שחזר מקובץ גיבוי</button>
 <input id="import-file" type="file" accept=".json,.txt,application/json,text/plain" hidden>
-<details id="mail-restore"><summary><strong>שחזור מהודעת מייל</strong></summary>
+<details><summary>אפשרויות נוספות</summary><label>המייל שלי לגיבוי <input id="backup-address" type="email" dir="ltr" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="name@example.com"></label>
+<label class="check"><input type="checkbox" id="remember-backup" checked> זכור כתובת במכשיר זה</label>
+<p id="address-status" role="status" class="muted">כתובת לתזכורת בלבד. בשיתוף בוחרים את הנמען באפליקציה שבחרתם.</p>
+<details id="mail-restore"><summary><strong>שחזור מטקסט במייל מגרסה קודמת</strong></summary>
 <p>העתיקו את תוכן ההודעה במלואו והדביקו כאן. שחזור יתחיל רק לאחר בדיקה ואישור.</p>
 <textarea id="backup-paste" aria-label="הדבקת גיבוי מהמייל" dir="ltr" rows="4" spellcheck="false" autocomplete="off" style="width:100%;font-size:16px"></textarea>
-<button id="read-backup">בדוק ושחזר</button><p role="status" id="paste-status"></p></details>
+<button id="read-backup">בדוק ושחזר</button><p role="status" id="paste-status"></p></details></details>
 </article>
-<article class="card"><h2>התקנה באייפון</h2><ol><li>פתחו את כתובת האתר ב־Safari.</li><li>לחצו על שיתוף, ואז ״הוסף למסך הבית״.</li><li>פתחו את האייקון החדש. הגדירו פרטי עובד.</li></ol><small>יומן שעות · Web 1.0.7</small></article></section>
-</main><footer>יומן אישי · הנתונים נשארים במכשיר שלך</footer><script src="./model.js"></script><script src="./app.js?v=1.0.7"></script></body></html>
+<article class="card"><h2>התקנה באייפון</h2><ol><li>פתחו את כתובת האתר ב־Safari.</li><li>לחצו על שיתוף, ואז ״הוסף למסך הבית״.</li><li>פתחו את האייקון החדש. הגדירו פרטי עובד.</li></ol><small>יומן שעות · Web 1.0.8</small></article></section>
+</main><footer>יומן אישי · הנתונים נשארים במכשיר שלך</footer><script src="./model.js"></script><script src="./app.js?v=1.0.8"></script></body></html>

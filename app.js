@@ -78,30 +78,13 @@ function saveAddress(){
 }
 backupAddress.onchange=saveAddress;
 rememberBackup.onchange=saveAddress;
-backupAddress.oninput=()=>{$('address-status').textContent='';updateOffer()};
+backupAddress.oninput=()=>{$('address-status').textContent='';};
+const offer=$('backup-offer'),backupStatus=$('backup-status'),retryShare=$('retry-share');
+function closeOffer(){
+ if(offer.open)offer.close();
+}
 function clearBackup(){
- prepared=null;$('backup-offer').hidden=true;
- for(const id of ['backup-status','draft-status','share-status'])$(id).textContent='';
-}
-function draftLink(address,item){
- return 'mailto:'+encodeURIComponent(address).replace('%40','@')+'?subject='+encodeURIComponent('גיבוי יומן שעות '+item.name.slice(11))+'&body='+encodeURIComponent(item.body);
-}
-function updateOffer(){
- if(!prepared)return;
- const address=recipient(),button=$('open-mail');
- button.disabled=!prepared.body;
- button.textContent=address?'פתח מייל אל '+address:'הזן כתובת למעלה';
- const tooLong=prepared.body&&draftLink(address||'a@b.co',prepared).length>1950;
- const fallback=prepared.failed||tooLong;
- $('mail-choice').hidden=!!fallback;
- $('draft-status').textContent=fallback?'הגיבוי מלא בקובץ שהורדתם. הוא לא מתאים לשליחה בגוף המייל. בחרו שיתוף קובץ או צרפו אותו מתיקיית ההורדות.':prepared.body?'':'מכין גיבוי למייל…';
-}
-async function encodeMail(raw){
- const stream=new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'));
- const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
- if(bytes.length>1500)throw Error();
- const data=btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
- return 'WH2-START\r\n'+data.match(/.{1,76}/g).join('\r\n')+'\r\nWH2-END';
+ closeOffer();prepared=null;retryShare.hidden=true;backupStatus.textContent='';
 }
 async function readMail(text){
  if(!text.includes('WH2-START'))return decodeMail(text);
@@ -120,42 +103,68 @@ async function readMail(text){
  }
  return new TextDecoder('utf-8',{fatal:true}).decode(await new Blob(chunks).arrayBuffer());
 }
-$('download-backup').onclick=async()=>{
- clearBackup();saveAddress();
- const status=$('backup-status');
- let raw;
- try{raw=getBackup()}catch(e){status.textContent=e.message;return}
- const now=new Date(),name='work-hours-'+M.localDate(now)+'-'+now.toTimeString().slice(0,8).replaceAll(':','');
- try{downloadFile(new Blob([raw],{type:'application/json'}),name+'.json')}catch{status.textContent='ההורדה נכשלה. בדקו את האחסון.';return}
- status.textContent='בדקו בתיקיית ההורדות שהקובץ '+name+'.json נשמר.';
- const item={raw,name};prepared=item;$('backup-offer').hidden=false;updateOffer();
- try{item.body=await encodeMail(raw)}catch{item.failed=true}
- if(prepared===item)updateOffer();
-};
-function launchDraft(link){location.href=link}
-$('open-mail').onclick=()=>{
- const address=recipient();
- if(!address){$('address-status').textContent='הזינו את כתובת המייל שלכם לגיבוי.';backupAddress.focus();return}
- if(!prepared?.body||blocked)return;
- const link=draftLink(address,prepared);
- if(link.length>1950){updateOffer();return}
- saveAddress();
- $('draft-status').textContent='לפני השליחה ודאו שהטקסט מסתיים ב־WH2-END. אם הטיוטה חלקית, השתמשו בקובץ השמור.';
- launchDraft(link);
-};
-$('skip-mail').onclick=()=>{$('backup-offer').hidden=true;prepared=null};
-$('export').onclick=async()=>{
- if(!prepared||blocked)return;
- const status=$('share-status');
+function canShareFile(file){
+ if(typeof navigator.share!=='function')return false;
+ if(typeof navigator.canShare!=='function')return true;
+ try{return navigator.canShare({files:[file]})}catch{return false}
+}
+function makeBackupFile(raw){
+ const now=new Date();
+ const stem='work-hours-'+M.localDate(now)+'-'+now.toTimeString().slice(0,8).replaceAll(':','');
+ const json=new File([raw],stem+'.json',{type:'application/json'});
+ if(canShareFile(json))return json;
+ const txt=new File([raw],stem+'.txt',{type:'text/plain'});
+ return canShareFile(txt)?txt:json;
+}
+function declineShare(){
+ clearBackup();
+ backupStatus.textContent='הקובץ לא שותף. בדקו את תיקיית ההורדות.';
+}
+function unavailable(){
+ backupStatus.textContent='הטלפון לא מאפשר שיתוף ישיר מהיומן. אפשר לבחור ״שיתוף״ מהודעת ההורדה או מתיקיית ההורדות.';
+ retryShare.hidden=true;prepared=null;
+}
+async function shareBackup(){
+ const file=prepared;
+ if(!file||blocked)return;
+ const shareButton=$('export');
+ if(shareButton.disabled)return;
+ closeOffer();retryShare.hidden=true;
+ if(!canShareFile(file)){unavailable();return}
+ shareButton.disabled=true;
  try{
-  const file=new File([prepared.raw],prepared.name+'.json',{type:'application/json'});
-  const txt=new File([prepared.raw],prepared.name+'.txt',{type:'text/plain'});
-  const chosen=navigator.canShare?.({files:[txt]})?txt:file;
-  if(!navigator.share||!navigator.canShare?.({files:[chosen]}))throw Error();
-  await navigator.share({files:[chosen]});
-  status.textContent='בדקו שהקובץ הגיע ליעד.';
- }catch(e){status.textContent=e.name==='AbortError'?'השיתוף בוטל.':'השיתוף חסום. אפשר לצרף את קובץ הגיבוי מתיקיית ההורדות.'}
+  // Keep the device share call inside the user's tap. No file-system read or network round-trip.
+  await navigator.share({files:[file]});
+  if(prepared===file){
+   backupStatus.textContent='בדקו באפליקציה שבחרתם שהשיתוף הושלם.';
+   prepared=null;
+  }
+ }catch(error){
+  if(prepared!==file)return;
+  if(error.name==='AbortError'){
+   backupStatus.textContent='השיתוף בוטל.';retryShare.hidden=false;
+  }else if(error.name==='NotAllowedError'||error.name==='TypeError'){unavailable()}
+  else{backupStatus.textContent='השיתוף לא הושלם.';retryShare.hidden=false}
+ }finally{shareButton.disabled=false}
+}
+$('download-backup').onclick=()=>{
+ clearBackup();
+ let raw;
+ try{raw=getBackup()}catch(e){backupStatus.textContent=e.message;return}
+ try{
+  const file=makeBackupFile(raw);
+  downloadFile(file,file.name);
+  prepared=file;
+  $('backup-name').textContent=file.name;
+ }catch{backupStatus.textContent='לא הצלחנו להכין את קובץ הגיבוי.';return}
+ if(typeof offer.showModal==='function')offer.showModal();
+ else if(confirm('לשתף את קובץ הגיבוי?'))shareBackup();
+ else declineShare();
 };
+offer.oncancel=event=>{event.preventDefault();declineShare()};
+$('skip-mail').onclick=declineShare;
+$('export').onclick=shareBackup;
+retryShare.onclick=shareBackup;
 function getBackup(){
  if(blocked||localStorage.getItem(KEY)!==stored)throw Error('רעננו את היומן ובדקו את הנתונים לפני גיבוי.');
  if(!records.length&&!stored)throw Error('שמרו תחילה דיווח או הגדרות.');

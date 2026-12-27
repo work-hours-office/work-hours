@@ -57,28 +57,7 @@ async function shareFile(blob,name,title,downloadOnly=false){
  downloadFile(blob,name);
  return 'download';
 }
-const backupAddress=$('backup-address'),rememberBackup=$('remember-backup'),addressKey='work-hours/backup-address';
 let prepared=null;
-try{
- rememberBackup.checked=localStorage.getItem(addressKey+'/remember')!=='no';
- if(rememberBackup.checked)backupAddress.value=localStorage.getItem(addressKey)||'';
-}catch{}
-function recipient(){
- const s=backupAddress.value.trim();
- return s&&backupAddress.validity.valid&&M.validEmail(s)&&!/[?#&,;%]/.test(s)?s:'';
-}
-function saveAddress(){
- const address=recipient();
- try{
-  if(rememberBackup.checked&&address)localStorage.setItem(addressKey,address);
-  else localStorage.removeItem(addressKey);
-  localStorage.setItem(addressKey+'/remember',rememberBackup.checked?'yes':'no');
-  $('address-status').textContent=!address?(backupAddress.value?'הזינו כתובת אחת תקינה.':'אפשר להזין כתובת פרטית לגיבוי.'):rememberBackup.checked?'כתובת הגיבוי נשמרה במכשיר.':'הכתובת תשמש הפעם בלבד.';
- }catch{$('address-status').textContent='לא ניתן לזכור את הכתובת במכשיר.'}
-}
-backupAddress.onchange=saveAddress;
-rememberBackup.onchange=saveAddress;
-backupAddress.oninput=()=>{$('address-status').textContent='';};
 const offer=$('backup-offer'),backupStatus=$('backup-status'),retryShare=$('retry-share');
 function closeOffer(){
  if(offer.open)offer.close();

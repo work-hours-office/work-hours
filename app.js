@@ -65,23 +65,6 @@ function closeOffer(){
 function clearBackup(){
  closeOffer();prepared=null;shareButton.disabled=false;retryShare.hidden=true;backupStatus.textContent='';
 }
-async function readMail(text){
- if(!text.includes('WH2-START'))return decodeMail(text);
- if(text.length>100000||text.split('WH2-START').length!==2)throw Error();
- const m=text.match(/WH2-START([\s\S]*?)WH2-END/);
- if(!m)throw Error();
- const data=m[1].replace(/[\s>\u200e\u200f]/g,'').replaceAll('-','+').replaceAll('_','/');
- if(data.length>2048)throw Error();
- const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
- const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
- const chunks=[];let size=0;
- while(true){
-  const {done,value}=await reader.read();if(done)break;
-  size+=value.length;if(size>2097152){await reader.cancel();throw Error()}
-  chunks.push(value);
- }
- return new TextDecoder('utf-8',{fatal:true}).decode(await new Blob(chunks).arrayBuffer());
-}
 function canShareFile(file){
  if(typeof navigator.share!=='function')return false;
  if(typeof navigator.canShare!=='function')return true;
@@ -169,22 +152,6 @@ function getBackup(){
  if(!records.length&&!stored)throw Error('שמרו תחילה דיווח או הגדרות.');
  return M.encode(records,settings);
 }
-function decodeMail(text){
- if(text.length>4000000||text.split('WH-START').length!==2)throw Error();
- const match=text.match(/WH-START([\s\S]*?)WH-END/);
- if(!match)throw Error();
- const binary=atob(match[1].replace(/[\s>\u200e\u200f]/g,''));
- if(binary.length>2097152)throw Error();
- return new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(binary,c=>c.charCodeAt(0)));
-}
-$('read-backup').onclick=async()=>{
- const status=$('paste-status');
- try{
-  if(restoreSnapshot(await readMail($('backup-paste').value))){
-   $('backup-paste').value='';status.textContent=$('message').textContent;
-  }else status.textContent='השחזור לא הושלם.';
- }catch{status.textContent='הגיבוי לא תקין. העתיקו גיבוי אחד בשלמותו כולל שורות ההתחלה והסיום.'}
-};
 $('restore').onclick=()=>$('import-file').click();
 function restoreSnapshot(raw){let x=M.decode(raw),m=M.merge(records,x.records);if(!confirm('גיבוי מכיל '+x.records.length+' רשומות: '+m.added+' חדשות, '+m.duplicates+' זהות, '+m.conflicts+' התנגשויות. רשומות קיימות לא יידרסו. לשחזר?'))return false;const s=x.settings&&confirm('לשחזר גם את השם, המיילים והגדרות התזכורות?')?x.settings:settings;if(!persist(m.records,s))return false;identityLabel();loadSettings();historyView();say('שוחזרו '+m.added+' רשומות; '+m.conflicts+' התנגשויות נשמרו ללא דריסה.');return true}
 $('import-file').onchange=async()=>{const f=$('import-file').files[0];$('import-file').value='';if(!f)return;try{if(f.size>2*1024*1024)throw Error('קובץ גדול מדי');restoreSnapshot(await f.text())}catch(e){say('השחזור לא בוצע: '+e.message,true)}};

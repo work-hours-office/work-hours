@@ -16,12 +16,28 @@
 <section id="settings" class="view" hidden><article class="card"><h2>פרטי העובד</h2><p class="muted">יש להגדיר פעם אחת. אין צורך בחשבון באתר.</p><form id="settings-form"><div class="grid"><label>שם פרטי<input id="first_name" maxlength="40" autocomplete="given-name"></label><label>שם משפחה<input id="last_name" maxlength="40" autocomplete="family-name"></label></div><label>דוא״ל לדיווחים<input id="email-address" type="email" autocomplete="email"></label><label>עותק למייל נוסף<input id="email_cc" type="email"></label>
 <h3>תזכורות</h3><label class="check"><input id="reminder_enabled" type="checkbox"> תזכורות למילוי דוח</label><label>שעה<input id="reminder_start" type="time"></label><div class="grid"><label>מרווח בדקות<input id="reminder_gap" type="number" min="10" max="120"></label><label>חזרות אחרי הראשונה<input id="reminder_count" type="number" min="0" max="6"></label></div><div class="days" id="days"></div><label class="check"><input id="reminder_full" type="checkbox"> תזכורת במסך מלא בגרסת אנדרואיד</label><p class="muted">באייפון התראות רק כשהיומן פתוח, או באמצעות ייצוא אירועי תזכורת ליומן המכשיר.</p><button>שמור הגדרות</button></form><button id="calendar" class="secondary">ייצא תזכורות ליומן (.ics)</button></article>
 <article class="card"><h2>גיבוי ושחזור</h2>
-<p>הדיווחים וההגדרות נשמרים במכשיר הזה. מומלץ לגבות מדי פעם ולפני החלפת מכשיר.</p>
-<p>לחצו על ״ייצא / שתף גיבוי״ ובחרו מייל כדי לשלוח לעצמכם, Google Drive או שמירה בקבצים. ודאו שבחרתם בחשבון שלכם ושמרו או שלחו את הקובץ.</p>
-<button id="export" aria-describedby="backup-status">ייצא / שתף גיבוי</button>
-<p id="backup-status" role="status" class="muted">הקובץ כולל את כל הדיווחים והפרטים האישיים. אין שליחה אוטומטית.</p>
+<p>הגיבוי כולל את הדיווחים וההגדרות ששמרתם. שלחו אותו רק לכתובת שלכם. אין שליחה אוטומטית.</p>
+<h3>גיבוי למייל שלי</h3>
+<label>לאיזו כתובת להכין את הגיבוי?<input id="backup-address" type="email" dir="ltr" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required placeholder="name@example.com"></label>
+<label class="check"><input type="checkbox" id="remember-backup"> זכור את הכתובת במכשיר זה</label>
+<p>הכפתור מעתיק את הגיבוי ללוח ופותח טיוטה. בגוף המייל לחצו לחיצה ארוכה, בחרו ״הדבק״, בדקו את הנמען ושלחו.</p>
+<button id="export">העתק גיבוי ופתח מייל</button>
+<p id="backup-status" role="status" aria-live="polite"></p>
+<div id="backup-help" hidden>
+<button class="secondary" id="open-draft">פתח שוב את אפליקציית המייל</button>
+<details id="copy-help"><summary>העתקה ידנית של הגיבוי</summary>
+<textarea dir="ltr" aria-label="טקסט הגיבוי להעתקה" id="backup-copy" readonly rows="4" style="width:100%;font-size:16px"></textarea>
+<button id="select-backup" class="secondary">בחר את כל הטקסט</button></details></div>
+<details id="mail-restore"><summary><strong>שחזור מגיבוי במייל</strong></summary>
+<p>העתיקו את טקסט הגיבוי מהמייל, כולל השורות WH-START ו־WH-END, והדביקו כאן.</p>
+<textarea id="backup-paste" aria-label="הדבקת גיבוי מהמייל" dir="ltr" rows="4" spellcheck="false" autocomplete="off" style="width:100%;font-size:16px"></textarea>
+<button id="read-backup">בדוק ושחזר</button><p role="status" id="paste-status"></p></details>
+<h3>גיבוי בקובץ</h3>
+<p>לשמירה ב־Drive או בקבצים בחרו שיתוף, או הורידו קובץ JSON. ניתן גם לצרף אותו למייל ידנית.</p>
+<button id="share-backup" class="secondary">שתף קובץ גיבוי</button>
+<p id="file-status" role="status" class="muted"></p>
 <div class="actions"><button id="download-backup" class="secondary">הורד קובץ גיבוי</button><button id="restore" class="secondary">שחזר מגיבוי</button></div>
 <input id="import-file" type="file" accept=".json,application/json" hidden>
-<p id="storage-note" class="muted">לשחזור, הורידו את קובץ הגיבוי (JSON) למכשיר ובחרו אותו דרך ״שחזר מגיבוי״. ניקוי נתוני האתר עלול למחוק דיווחים שלא גובו.</p></article>
-<article class="card"><h2>התקנה באייפון</h2><ol><li>פתחו את כתובת האתר ב־Safari.</li><li>לחצו על שיתוף, ואז ״הוסף למסך הבית״.</li><li>פתחו את האייקון החדש. הגדירו פרטי עובד.</li></ol><small>יומן שעות · Web 1.0.2</small></article></section>
-</main><footer>יומן אישי · הנתונים נשארים במכשיר שלך</footer><script src="./model.js"></script><script src="./app.js?v=1.0.2"></script></body></html>
+<p id="storage-note" class="muted">ניקוי נתוני האתר עלול למחוק דיווחים שלא גובו. לפני החלפת מכשיר ודאו שהגיבוי הגיע אליכם.</p></article>
+<article class="card"><h2>התקנה באייפון</h2><ol><li>פתחו את כתובת האתר ב־Safari.</li><li>לחצו על שיתוף, ואז ״הוסף למסך הבית״.</li><li>פתחו את האייקון החדש. הגדירו פרטי עובד.</li></ol><small>יומן שעות · Web 1.0.3</small></article></section>
+</main><footer>יומן אישי · הנתונים נשארים במכשיר שלך</footer><script src="./model.js"></script><script src="./app.js?v=1.0.3"></script></body></html>

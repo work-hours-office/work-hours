@@ -3,7 +3,7 @@ const M=HoursModel,$=id=>document.getElementById(id),KEY='work-hours-web/1/snaps
 let records=[],settings={...M.defaults},stored=null,blocked=false,editing=null,lastSaved=null,selected=new Set();
 function say(msg,error=false){$('message').textContent=msg;$('message').className=msg?'alert'+(error?' error':''):''}
 try{stored=localStorage.getItem(KEY);if(stored){let s=M.decode(stored);records=s.records;settings=s.settings??settings}}catch(e){blocked=true;say('לא ניתן לקרוא את הנתונים המקומיים. לא נדרוס אותם.',true)}
-function persist(r=records,s=settings){try{if(blocked||localStorage.getItem(KEY)!==stored)throw Error('הנתונים השתנו בחלון אחר. יש לרענן לפני שמירה.');let raw=M.encode(r,s);localStorage.setItem(KEY,raw);stored=raw;records=r;settings=s;$('local-status').textContent='✓ נשמר במכשיר';return true}catch(e){say('השמירה נכשלה: '+(e.message||'אין מקום פנוי'),true);return false}}
+function persist(r=records,s=settings){try{if(blocked||localStorage.getItem(KEY)!==stored)throw Error('הנתונים השתנו בחלון אחר. יש לרענן לפני שמירה.');let raw=M.encode(r,s);localStorage.setItem(KEY,raw);stored=raw;records=r;settings=s;clearBackup();$('local-status').textContent='✓ נשמר במכשיר';return true}catch(e){say('השמירה נכשלה: '+(e.message||'אין מקום פנוי'),true);return false}}
 function el(tag,text,cls){let t=document.createElement(tag);if(text!==undefined)t.textContent=text;if(cls)t.className=cls;return t}
 function button(text,fn,cls='secondary'){let b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
 function show(tab){for(const v of document.querySelectorAll('.view'))v.hidden=v.id!==tab;for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-selected',String(b.dataset.tab===tab));if(tab==='history')historyView();if(tab==='settings')loadSettings();window.scrollTo(0,0)}
@@ -57,22 +57,89 @@ async function shareFile(blob,name,title,downloadOnly=false){
  downloadFile(blob,name);
  return 'download';
 }
-async function backup(downloadOnly){
- const status=$('backup-status');
- if(blocked){status.textContent='לא ניתן לגבות כעת. רעננו ובדקו שהדיווחים מופיעים.';return}
- if(!records.length&&!stored){status.textContent='עדיין אין דיווחים או הגדרות שנשמרו לגיבוי.';return}
- $('export').disabled=$('download-backup').disabled=true;
- try{
-  const blob=new Blob([M.encode(records,settings)],{type:'application/json'});
-  const name='work-hours-'+M.localDate()+'-'+new Date().toTimeString().slice(0,8).replaceAll(':','')+'.json';
-  const result=await shareFile(blob,name,'גיבוי יומן שעות',downloadOnly);
-  status.textContent=result==='cancelled'?'השיתוף בוטל. אפשר לנסות שוב או להוריד את הקובץ.':
-   result==='shared'?'בדקו שהקובץ נשמר ביעד שבחרתם או שהמייל הגיע אליכם.':
-   (downloadOnly?'':'שיתוף ישיר לא זמין כרגע. ')+'בדקו את תיקיית ההורדות. אפשר לצרף את הקובץ למייל לעצמכם או להעלות אותו לדרייב.';
- }catch{status.textContent='לא ניתן ליצור גיבוי כעת. בדקו את האחסון ונסו שוב.'}
- finally{$('export').disabled=$('download-backup').disabled=false}
+const backupAddress=$('backup-address'),rememberBackup=$('remember-backup'),addressKey='work-hours/backup-address';
+try{backupAddress.value=localStorage.getItem(addressKey)||'';rememberBackup.checked=!!backupAddress.value}catch{}
+function clearBackup(){
+ $('backup-help').hidden=true;$('backup-copy').value='';$('backup-status').textContent='';
 }
-$('export').onclick=()=>backup(false);
+function forgetAddress(){try{localStorage.removeItem(addressKey)}catch{}}
+backupAddress.oninput=()=>{clearBackup();forgetAddress()};
+rememberBackup.onchange=()=>{if(!rememberBackup.checked)forgetAddress()};
+function getBackup(){
+ if(blocked||localStorage.getItem(KEY)!==stored)throw Error('רעננו את היומן ובדקו את הנתונים לפני גיבוי.');
+ if(!records.length&&!stored)throw Error('שמרו תחילה דיווח או הגדרות.');
+ return M.encode(records,settings);
+}
+function backupText(raw){
+ const bytes=new TextEncoder().encode(raw);
+ let binary='';
+ for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+ return 'WH-START\n'+btoa(binary).match(/.{1,72}/g).join('\n')+'\nWH-END';
+}
+function decodeMail(text){
+ if(text.length>4000000||text.split('WH-START').length!==2)throw Error();
+ const match=text.match(/WH-START([\s\S]*?)WH-END/);
+ if(!match)throw Error();
+ const binary=atob(match[1].replace(/[\s>\u200e\u200f]/g,''));
+ if(binary.length>2097152)throw Error();
+ return new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(binary,c=>c.charCodeAt(0)));
+}
+function validRecipient(){
+ const address=backupAddress.value.trim();
+ if(!address||!backupAddress.validity.valid||!M.validEmail(address)||/[?&#%,;]/.test(address)){
+  $('backup-status').textContent='הזינו כתובת מייל אחת תקינה לגיבוי.';backupAddress.focus();return '';
+ }
+ return address;
+}
+function draftLink(address){
+ return 'mailto:'+encodeURIComponent(address).replace('%40','@')+'?subject='+encodeURIComponent('גיבוי יומן שעות '+M.localDate());
+}
+function openBackupMail(address){location.href=draftLink(address)}
+$('open-draft').onclick=()=>{const address=validRecipient();if(address)openBackupMail(address)};
+$('select-backup').onclick=()=>{const field=$('backup-copy');field.focus();field.select();field.setSelectionRange(0,field.value.length)};
+$('export').onclick=async()=>{
+ clearBackup();
+ const address=validRecipient();if(!address)return;
+ const status=$('backup-status');
+ let text;
+ try{text=backupText(getBackup())}catch(e){status.textContent=e.message;return}
+ if(rememberBackup.checked){try{localStorage.setItem(addressKey,address)}catch{rememberBackup.checked=false}}
+ else forgetAddress();
+ $('backup-copy').value=text;$('backup-help').hidden=false;$('copy-help').open=false;
+ $('export').disabled=true;
+ try{
+  await navigator.clipboard.writeText(text);
+ }catch{
+  status.textContent='העתקה אוטומטית לא זמינה. בחרו את כל הטקסט, העתיקו אותו ופתחו מייל כדי להדביק ולשלוח לעצמכם.';
+  $('copy-help').open=true;return;
+ }finally{$('export').disabled=false}
+ if(backupAddress.value.trim()!==address||$('backup-help').hidden)return;
+ status.textContent='הגיבוי הועתק. הדביקו בגוף המייל ושלחו. אם לא נפתחה טיוטה, פתחו את המייל ידנית והדביקו בהודעה לעצמכם.';
+ openBackupMail(address);
+};
+$('read-backup').onclick=()=>{
+ const status=$('paste-status');
+ try{
+  if(restoreSnapshot(decodeMail($('backup-paste').value))){
+   $('backup-paste').value='';status.textContent=$('message').textContent;
+  }else status.textContent='השחזור לא הושלם.';
+ }catch{status.textContent='הגיבוי לא תקין. העתיקו גיבוי אחד בשלמותו כולל שורות ההתחלה והסיום.'}
+};
+async function backup(downloadOnly){
+ const status=$('file-status');
+ try{
+  const blob=new Blob([getBackup()],{type:'application/json'});
+  const name='work-hours-'+M.localDate()+'-'+new Date().toTimeString().slice(0,8).replaceAll(':','')+'.json';
+  if(downloadOnly){downloadFile(blob,name);status.textContent='בדקו את תיקיית ההורדות.';return}
+  const file=new File([blob],name,{type:blob.type});
+  if(!navigator.share||!navigator.canShare?.({files:[file]})){
+   status.textContent='שיתוף קבצים לא זמין כאן. אפשר לבחור גיבוי למייל למעלה או ללחוץ על ״הורד קובץ גיבוי״.';return
+  }
+  await navigator.share({files:[file],title:'גיבוי יומן שעות'});
+  status.textContent='בדקו שהקובץ נשמר ביעד שבחרתם.';
+ }catch(e){status.textContent=e.name==='AbortError'?'השיתוף בוטל.':e.name==='Error'?e.message:'לא ניתן לשתף. אפשר להוריד את הקובץ ידנית.'}
+}
+$('share-backup').onclick=()=>backup(false);
 $('download-backup').onclick=()=>backup(true);
 $('restore').onclick=()=>$('import-file').click();
 function restoreSnapshot(raw){let x=M.decode(raw),m=M.merge(records,x.records);if(!confirm('גיבוי מכיל '+x.records.length+' רשומות: '+m.added+' חדשות, '+m.duplicates+' זהות, '+m.conflicts+' התנגשויות. רשומות קיימות לא יידרסו. לשחזר?'))return false;const s=x.settings&&confirm('לשחזר גם את השם, המיילים והגדרות התזכורות?')?x.settings:settings;if(!persist(m.records,s))return false;identityLabel();loadSettings();historyView();say('שוחזרו '+m.added+' רשומות; '+m.conflicts+' התנגשויות נשמרו ללא דריסה.');return true}

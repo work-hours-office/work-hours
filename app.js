@@ -59,9 +59,6 @@ async function shareFile(blob,name,title,downloadOnly=false){
 }
 const backupAddress=$('backup-address'),rememberBackup=$('remember-backup'),addressKey='work-hours/backup-address';
 try{backupAddress.value=localStorage.getItem(addressKey)||'';rememberBackup.checked=!!backupAddress.value}catch{}
-function clearBackup(){
- $('backup-help').hidden=true;$('address-status').textContent='';$('backup-status').textContent='';
-}
 function forgetAddress(){try{localStorage.removeItem(addressKey)}catch{}}
 backupAddress.oninput=()=>{clearBackup();forgetAddress()};
 rememberBackup.onchange=()=>{if(!rememberBackup.checked)forgetAddress()};
@@ -96,31 +93,38 @@ $('read-backup').onclick=()=>{
   }else status.textContent='השחזור לא הושלם.';
  }catch{status.textContent='הגיבוי לא תקין. העתיקו גיבוי אחד בשלמותו כולל שורות ההתחלה והסיום.'}
 };
+function clearBackup(){
+ $('backup-help').open=false;$('address-status').textContent='';$('backup-status').textContent='';
+}
 async function backup(downloadOnly){
- clearBackup();
  const status=$('backup-status'),help=$('backup-help');
  let raw;
  try{raw=getBackup()}catch(e){status.textContent=e.message;return}
- const name='work-hours-'+M.localDate()+'-'+new Date().toTimeString().slice(0,8).replaceAll(':','');
+ const now=new Date();
+ const name='work-hours-'+M.localDate(now)+'-'+now.toTimeString().slice(0,8).replaceAll(':','');
  if(downloadOnly){
-  try{downloadFile(new Blob([raw],{type:'application/json'}),name+'.json');status.textContent='בדקו בתיקיית ההורדות את הקובץ '+name+'.json וצרפו אותו למייל.'}
-  catch{status.textContent='לא ניתן להוריד את הקובץ. נסו דפדפן אחר לאחר שמירת גיבוי במכשיר זה.'}
+  try{
+   downloadFile(new Blob([raw],{type:'application/json'}),name+'.json');
+   status.textContent='צרפו את '+name+'.json מתיקיית ההורדות למייל.';
+  }catch{status.textContent='ההורדה נכשלה. בדקו שיש מקום פנוי במכשיר.'}
   return;
  }
+ clearBackup();
  $('export').disabled=true;
  try{
-  if(!navigator.share||!navigator.canShare)throw Error();
-  let file;
-  for(const [ext,type] of [['json','application/json'],['txt','text/plain']]){
-   const candidate=new File([raw],name+'.'+ext,{type});
-   try{if(navigator.canShare({files:[candidate]})){file=candidate;break}}catch{}
+  if(typeof navigator.share!=='function'){
+   status.textContent='הדפדפן לא מציע שיתוף. שמרו את הקובץ וצרפו אותו למייל.';help.open=true;return
   }
-  if(!file)throw Error();
+  const file=new File([raw],name+'.txt',{type:'text/plain'});
+  if(navigator.canShare&&!navigator.canShare({files:[file]})){
+   status.textContent='הדפדפן לא תומך בשיתוף הקובץ. שמרו אותו וצרפו למייל.';help.open=true;return
+  }
   await navigator.share({files:[file]});
-  status.textContent='ודאו שהקובץ '+file.name+' צורף להודעה והגיע אליכם. אם חסר קובץ, הורידו וצרפו אותו ידנית.';
+  status.textContent='בדקו שהקובץ '+file.name+' הגיע למייל שלכם.';
  }catch(e){
-  status.textContent=e.name==='AbortError'?'השיתוף בוטל או שאין יעד זמין.':'שיתוף קבצים לא זמין כרגע. אפשר לצרף את הקובץ ידנית.';
-  help.hidden=false;
+  if(e.name==='AbortError'){status.textContent='השיתוף בוטל.';return}
+  status.textContent=e.name==='NotAllowedError'?'המכשיר חסם את השיתוף. שמרו את הקובץ וצרפו אותו למייל.':'לא ניתן לפתוח את השיתוף. שמרו את הקובץ וצרפו אותו למייל.';
+  help.open=true;
  }finally{$('export').disabled=false}
 }
 $('export').onclick=()=>backup(false);
